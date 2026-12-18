@@ -231,3 +231,22 @@ describe("simulator pembayaran demo", () => {
     await asServer((tx) => tx.update(organizations).set({ isDemo: false }).where(eq(organizations.id, s.owner.organizationId)));
   });
 });
+
+describe("Signature Secret Key terpisah (akun Midtrans sejak 28 Oktober 2026)", () => {
+  it("memakai MIDTRANS_SIGNATURE_KEY jika diisi, dan menolak tanda tangan dari server key", async () => {
+    const s = await shop();
+    const { bookingId } = await createBooking(s.slug, input(s));
+    const t = await orderOf(bookingId);
+    vi.stubEnv("MIDTRANS_SIGNATURE_KEY", "kunci-tanda-tangan-terpisah");
+    // A fresh module graph, so env() reads the new variable instead of its cached copy.
+    vi.resetModules();
+    const fresh = await import("@/lib/payments");
+    const withServerKey = notification(t.midtransOrderId!, "settlement", 120_000);
+    expect((await caught(fresh.handleNotification(withServerKey)))?.status).toBe(401);
+    const statusCode = "200";
+    const signed = JSON.stringify({ ...JSON.parse(withServerKey), signature_key: signatureFor(t.midtransOrderId!, statusCode, "120000.00", "kunci-tanda-tangan-terpisah") });
+    expect((await fresh.handleNotification(signed)).result).toBe("processed");
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+});

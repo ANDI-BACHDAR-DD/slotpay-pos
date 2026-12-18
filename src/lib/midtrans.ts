@@ -4,26 +4,26 @@ import { env } from "./env";
 import { AppError } from "./errors";
 import { log } from "./log";
 
-export type MidtransConfig = { serverKey: string; clientKey: string; production: boolean };
+export type MidtransConfig = { serverKey: string; signatureKey: string; clientKey: string; production: boolean };
 
 /** Null when Midtrans is not set up. Online payment is then switched off, and the rest of the app still works. */
 export function midtransConfig(): MidtransConfig | null {
-  const { MIDTRANS_SERVER_KEY, NEXT_PUBLIC_MIDTRANS_CLIENT_KEY, MIDTRANS_IS_PRODUCTION } = env();
+  const { MIDTRANS_SERVER_KEY, MIDTRANS_SIGNATURE_KEY, NEXT_PUBLIC_MIDTRANS_CLIENT_KEY, MIDTRANS_IS_PRODUCTION } = env();
   if (!MIDTRANS_SERVER_KEY || !NEXT_PUBLIC_MIDTRANS_CLIENT_KEY) return null;
-  return { serverKey: MIDTRANS_SERVER_KEY, clientKey: NEXT_PUBLIC_MIDTRANS_CLIENT_KEY, production: MIDTRANS_IS_PRODUCTION };
+  return { serverKey: MIDTRANS_SERVER_KEY, signatureKey: MIDTRANS_SIGNATURE_KEY ?? MIDTRANS_SERVER_KEY, clientKey: NEXT_PUBLIC_MIDTRANS_CLIENT_KEY, production: MIDTRANS_IS_PRODUCTION };
 }
 
 export const snapScriptUrl = (production: boolean) => (production ? "https://app.midtrans.com/snap/snap.js" : "https://app.sandbox.midtrans.com/snap/snap.js");
 const snapApiUrl = (production: boolean) => (production ? "https://app.midtrans.com/snap/v1/transactions" : "https://app.sandbox.midtrans.com/snap/v1/transactions");
 
-/** Midtrans signs a notification with SHA-512 over these four values, as strings, exactly as they were sent. */
-export function signatureFor(orderId: string, statusCode: string, grossAmount: string, serverKey: string): string {
-  return createHash("sha512").update(orderId + statusCode + grossAmount + serverKey).digest("hex");
+/** Midtrans signs a notification with SHA-512 over these four values, as strings exactly as sent, and the Signature Secret Key. */
+export function signatureFor(orderId: string, statusCode: string, grossAmount: string, secret: string): string {
+  return createHash("sha512").update(orderId + statusCode + grossAmount + secret).digest("hex");
 }
 
 /** Compared in constant time, so the response time says nothing about how much of a forged signature was right. */
-export function verifySignature(input: { orderId: string; statusCode: string; grossAmount: string; signature: string }, serverKey: string): boolean {
-  const expected = Buffer.from(signatureFor(input.orderId, input.statusCode, input.grossAmount, serverKey), "utf8");
+export function verifySignature(input: { orderId: string; statusCode: string; grossAmount: string; signature: string }, secret: string): boolean {
+  const expected = Buffer.from(signatureFor(input.orderId, input.statusCode, input.grossAmount, secret), "utf8");
   const given = Buffer.from(input.signature.toLowerCase(), "utf8");
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
