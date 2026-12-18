@@ -88,7 +88,7 @@ function TodayList({ bookings, clock, now }: { bookings: Booking[]; clock: (d: D
                 <time dateTime={new Date(b.startTime).toISOString()} className="font-semibold tabular-nums">{clock(b.startTime)}–{clock(b.endTime)}</time>
                 <div className="min-w-0">
                   <p className="truncate font-semibold">{b.customerName}{b.source === "WALK_IN" && <span className="ml-2 text-sm font-normal text-muted">walk-in</span>}</p>
-                  <p className="truncate text-sm text-muted">{b.serviceName} · {b.staffName} · <span className="money">{formatRupiah(b.amount)}</span> {b.paymentMethod === "CASH" ? "tunai" : "online"}</p>
+                  <p className="truncate text-sm text-muted">{b.serviceName} · {b.staffName} · <span className="money">{formatRupiah(b.amount)}</span> {b.paymentMethod === "CASH" ? "tunai" : "QRIS/VA"}</p>
                 </div>
                 <div className="col-start-2 flex flex-wrap items-center gap-2 sm:col-start-auto sm:justify-end">
                   <span className={cn("rounded-full px-2.5 py-1 text-sm font-semibold whitespace-nowrap", late ? "bg-wait-soft text-wait" : look)}>{late ? "Lewat jadwal" : label}</span>
