@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { asServer } from "@/lib/db/client";
 import { bookings, branches, ledger, organizations, services, staff, transactions } from "@/lib/db/schema";
@@ -43,8 +43,9 @@ describe("data demo", () => {
     expect(sums!.unpaid).toBeGreaterThan(0);
     expect(sums!.paidOut).toBeGreaterThan(0);
 
-    const [settled] = await asServer((tx) => tx.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(transactions).where(eq(transactions.status, "SETTLEMENT")));
-    const [entries] = await asServer((tx) => tx.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(ledger));
+    // Counted for the demo business only: other test files add payments of their own to the same database.
+    const [settled] = await asServer((tx) => tx.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(transactions).where(and(eq(transactions.organizationId, org!.id), eq(transactions.status, "SETTLEMENT"))));
+    const [entries] = await asServer((tx) => tx.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(ledger).where(eq(ledger.organizationId, org!.id)));
     expect(entries!.n).toBe(settled!.n);
 
     const overview = await getOverview(demo.id, org!.id);
