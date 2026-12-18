@@ -10,7 +10,8 @@ import { midtransConfig, signatureFor, verifySignature } from "./midtrans";
 import { recordCommission } from "./sales";
 
 const notification = z.object({
-  order_id: z.string().min(1).max(50),
+  // Real order ids are at most 50 characters, but Midtrans' own test notifications use longer ones.
+  order_id: z.string().min(1).max(128),
   status_code: z.string().min(1).max(5),
   gross_amount: z.string().regex(/^\d+(\.\d{1,2})?$/),
   signature_key: z.string().min(1).max(256),

@@ -250,3 +250,10 @@ describe("Signature Secret Key terpisah (akun Midtrans sejak 28 Oktober 2026)", 
     vi.resetModules();
   });
 });
+
+describe("notifikasi tes dari dashboard Midtrans", () => {
+  it("nomor pesanan panjang yang tidak dikenal dijawab ignored, bukan ditolak", async () => {
+    const orderId = "payment_notif_test_M748348825_1b86c706-1b29-431d-ab84-a7713330ab3c";
+    expect((await handleNotification(notification(orderId, "settlement", 10_000))).result).toBe("ignored");
+  });
+});
