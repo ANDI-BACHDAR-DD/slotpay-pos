@@ -4,7 +4,16 @@ Booking online, kasir, dan pembagian komisi untuk bisnis jasa dengan banyak caba
 
 Inti proyek ini ada di database. PostgreSQL sendiri yang menolak dua booking bertumpuk untuk barber yang sama, memisahkan data tiap bisnis, dan menjaga buku besar komisi agar tidak bisa diubah diam-diam.
 
-**Status:** Fase 1 (skema, keamanan, login, dashboard, demo 1 klik), Fase 2 (halaman booking publik, Midtrans Snap, webhook idempoten), dan Fase 3 (terminal kasir, produk tambahan, pembayaran komisi) selesai.
+**Live:** https://slotpay-pos.vercel.app
+
+**Status:** keempat fase selesai.
+
+| Fase | Isi |
+| --- | --- |
+| 1 | Skema dengan `btree_gist`, RLS, login, dashboard ringkasan, demo 1 klik |
+| 2 | Halaman booking publik, Midtrans Snap (sandbox), webhook idempoten, simulator pembayaran demo |
+| 3 | Terminal kasir dengan walk-in dan produk tambahan, buku besar komisi, pembayaran komisi |
+| 4 | Pengaturan cabang, layanan, barber, produk, dan nama bisnis; login Google (opsional) |
 
 ## Coba demo
 
@@ -13,7 +22,10 @@ Inti proyek ini ada di database. PostgreSQL sendiri yang menolak dua booking ber
 **Sebagai pemilik:** buka halaman depan lalu tekan **Coba demo tanpa daftar**. Dari situ:
 
 - **Kasir** (`/dashboard/pos`): tandai booking hari ini selesai, atau layani pelanggan yang datang langsung. Pilih barber yang kosong, layanan, dan produk tambahan, lalu terima tunai atau buat QRIS.
-- **Komisi** (`/dashboard/payroll`): lihat komisi yang belum dibayar per barber, lalu tandai dibayar. Semua catatannya dikelompokkan dalam satu bukti pembayaran. Kamu masuk sebagai pemilik *Klasik Cut & Grooming Barbershop*: 2 cabang (Jakarta Selatan dan Yogyakarta), 4 barber, 6 layanan, jadwal hari ini, tiga minggu transaksi, dan komisi yang belum dibayar. Datanya dibuat ulang mengikuti tanggal hari ini.
+- **Komisi** (`/dashboard/payroll`): lihat komisi yang belum dibayar per barber, lalu tandai dibayar. Semua catatannya dikelompokkan dalam satu bukti pembayaran.
+- **Pengaturan** (`/dashboard/settings`): ubah cabang, layanan, barber, dan produk. Perubahannya langsung terlihat di halaman booking dan kasir.
+
+Semua yang diubah pengunjung bisa dikembalikan dengan tombol **Kembalikan data demo**. Kamu masuk sebagai pemilik *Klasik Cut & Grooming Barbershop*: 2 cabang (Jakarta Selatan dan Yogyakarta), 4 barber, 6 layanan, jadwal hari ini, tiga minggu transaksi, dan komisi yang belum dibayar. Datanya dibuat ulang mengikuti tanggal hari ini.
 
 ## Teknologi
 
@@ -87,6 +99,12 @@ Hal yang sering ditanyakan:
 - **Struk harus berjumlah benar.** `transaction_items` menyimpan nama dan harga saat transaksi terjadi. Trigger `check_receipt` (deferrable, diperiksa saat commit) menolak struk yang totalnya tidak sama dengan pembayarannya.
 - **Bayar komisi tepat sekali.** Tombol "Tandai dibayar" mengirim waktu halaman dibuka dan jumlah yang dilihat pemilik. Server mengunci catatan `UNPAID` sampai waktu itu dengan `FOR UPDATE`. Kalau jumlahnya berbeda, tidak ada yang dibayar. Klik ganda atau dua pemilik bersamaan hanya menghasilkan satu `payout_batches`.
 
+## Pengaturan katalog
+
+Penulisan katalog berjalan sebagai `slotpay_member`, jadi kebijakan RLS `owner_write` yang memutuskan boleh tidaknya, bukan hanya kode aplikasi. Tes `test/catalog.test.ts` memalsukan konteks kasir yang mengaku pemilik: database tetap menolak (insert `42501`, update tidak menemukan baris).
+
+Layanan, barber, dan produk tidak pernah dihapus, hanya dinonaktifkan, karena booking dan struk lama masih menunjuk ke sana. Barber yang masih punya booking mendatang tidak bisa dinonaktifkan atau dipindah cabang sampai booking itu selesai.
+
 ## Model data
 
 ```mermaid
@@ -144,8 +162,21 @@ Dua booking untuk barber yang sama dengan rentang waktu bertumpuk ditolak dengan
 | `MIDTRANS_IS_PRODUCTION` | tidak | `false` (bawaan) untuk sandbox |
 | `CRON_SECRET` | tidak | Dikirim Vercel ke cron pembersih hold |
 | `APP_URL` | tidak | Alamat publik. Di Vercel, domain produksi dipakai jika kosong |
+| `NEXT_PUBLIC_GOOGLE_LOGIN` | tidak | `true` untuk menampilkan tombol login Google, setelah provider Google aktif di Supabase |
 
 Di Midtrans Dashboard, isi **Payment Notification URL** dengan `https://<domain>/api/webhooks/midtrans`.
+
+## Login Google (opsional)
+
+Tombolnya sudah ada di halaman masuk dan daftar, tetapi tersembunyi sampai `NEXT_PUBLIC_GOOGLE_LOGIN=true`.
+
+1. Google Cloud Console > APIs & Services > Credentials > **Create OAuth client ID** (Web application).
+2. Authorized redirect URI: `https://<ref proyek>.supabase.co/auth/v1/callback`.
+3. Supabase > Authentication > Sign In / Providers > **Google**: aktifkan, isi Client ID dan Client Secret.
+4. Pastikan `https://<domain>/auth/callback` ada di Redirect URLs Supabase.
+5. Isi `NEXT_PUBLIC_GOOGLE_LOGIN=true` di Vercel, lalu redeploy.
+
+Pengguna Google baru mendapat bisnis bernama "Bisnis <nama>" dan bisa menggantinya di Pengaturan.
 
 ## Menjalankan secara lokal
 
@@ -176,7 +207,8 @@ src/lib/payments.ts   webhook Midtrans dan simulator demo
 src/lib/sales.ts      mencatat pembayaran, baris struk, dan komisi (dipakai booking, webhook, kasir)
 src/lib/pos.ts        terminal kasir: walk-in, selesai, batal
 src/lib/payroll.ts    rekap dan pembayaran komisi
+src/lib/catalog.ts    pengaturan cabang, layanan, barber, produk
 src/app/[orgSlug]/book/  wizard booking dan halaman pembayaran
-src/app/dashboard/    ringkasan, kasir (pos), komisi (payroll)
+src/app/dashboard/    ringkasan, kasir (pos), komisi (payroll), pengaturan (settings)
 test/                 tes terhadap PostgreSQL
 ```

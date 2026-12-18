@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 export function DashboardNav({ owner }: { owner: boolean }) {
   const path = usePathname();
-  const items = [["/dashboard", "Ringkasan"], ["/dashboard/pos", "Kasir"], ...(owner ? [["/dashboard/payroll", "Komisi"]] : [])] as const;
+  const items = [["/dashboard", "Ringkasan"], ["/dashboard/pos", "Kasir"], ...(owner ? [["/dashboard/payroll", "Komisi"], ["/dashboard/settings", "Pengaturan"]] : [])] as const;
   return (
     <nav aria-label="Dashboard" className="border-b bg-paper">
       <div className="mx-auto flex max-w-7xl gap-1 px-2 sm:px-4">
