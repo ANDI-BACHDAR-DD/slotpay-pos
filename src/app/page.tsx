@@ -85,7 +85,13 @@ export default function HomePage() {
         </section>
       </main>
       <footer className="border-t bg-paper">
-        <p className="mx-auto max-w-6xl px-4 py-6 text-muted sm:px-6">Proyek portofolio oleh Andi Bachdar DD. Semua orang, bisnis, dan transaksi di demo fiktif.</p>
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-6 text-muted sm:px-6">
+          <p>Proyek portofolio oleh Andi Bachdar DD. Semua orang, bisnis, dan transaksi di demo fiktif.</p>
+          <nav aria-label="Kebijakan" className="flex gap-5">
+            <Link href="/privacy" className="underline underline-offset-4">Kebijakan Privasi</Link>
+            <Link href="/terms" className="underline underline-offset-4">Ketentuan Layanan</Link>
+          </nav>
+        </div>
       </footer>
     </>
   );
