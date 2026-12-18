@@ -7,29 +7,12 @@ import { useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api-client";
 import type { BookingStatus } from "@/lib/booking/public";
 import { formatRupiah } from "@/lib/money";
+import { loadSnap } from "@/lib/snap-client";
 import { formatClock, ZONE_NAMES } from "@/lib/time";
 import { Button } from "./ui/button";
 import { FormMessage } from "./ui/field";
 
-type SnapCallbacks = { onSuccess?: () => void; onPending?: () => void; onError?: () => void; onClose?: () => void };
-declare global {
-  interface Window { snap?: { pay: (token: string, callbacks: SnapCallbacks) => void } }
-}
-
 const dateFormat = new Intl.DateTimeFormat("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Jakarta" });
-
-/** Loads Midtrans' Snap script once, with the public client key it expects on the tag. */
-function loadSnap(scriptUrl: string, clientKey: string): Promise<void> {
-  if (window.snap) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = scriptUrl;
-    script.dataset.clientKey = clientKey;
-    script.onload = () => resolve();
-    script.onerror = () => reject(new ApiError(0, "SNAP_LOAD", "Halaman pembayaran Midtrans tidak bisa dimuat. Coba lagi."));
-    document.head.append(script);
-  });
-}
 
 function useCountdown(until: string | null) {
   const [now, setNow] = useState(() => Date.now());

@@ -1,13 +1,13 @@
 import "server-only";
-import { randomBytes } from "node:crypto";
 import { and, asc, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
 import { asServer, pgCode, type Tx } from "../db/client";
-import { bookings, branches, organizations, services, staff, transactions } from "../db/schema";
+import { bookings, branches, organizations, services, staff, transactionItems, transactions } from "../db/schema";
 import { appUrl } from "../env";
 import { AppError, notFound } from "../errors";
 import { log } from "../log";
 import { createSnapToken, midtransConfig, snapScriptUrl } from "../midtrans";
-import { addDays, atLocal, localDate } from "../time";
+import { insertPayment } from "../sales";
+import { addDays, atLocal } from "../time";
 import { bookingInput, slotQuery, type BookingInput } from "./schemas";
 import { HOLD_MINUTES, isBookableDate, isValidStart, slotsFor } from "./slots";
 
@@ -76,8 +76,6 @@ export async function getSlots(slug: string, query: unknown, now = new Date()) {
   });
 }
 
-const orderId = (now: Date) => `SP-${localDate(now).replaceAll("-", "")}-${randomBytes(4).toString("hex").toUpperCase()}`;
-
 /**
  * Holds a slot for 15 minutes as PENDING_PAYMENT, together with its payment, in one transaction. Two customers who
  * press the button for the same slot at the same moment both get this far; PostgreSQL lets one insert through and
@@ -101,9 +99,9 @@ export async function createBooking(slug: string, raw: BookingInput, now = new D
         startTime, endTime: new Date(startTime.getTime() + service.durationMinutes * 60_000),
         status: "PENDING_PAYMENT", source: "ONLINE", expiresAt: sql`now() + make_interval(mins => ${HOLD_MINUTES})`,
       }).returning({ id: bookings.id });
-      await tx.insert(transactions).values({
-        organizationId: org.id, branchId: branch.id, bookingId: booking!.id, midtransOrderId: orderId(now),
-        paymentMethod: "MIDTRANS_SNAP", grossAmount: service.priceIdr, status: "PENDING",
+      await insertPayment(tx, {
+        organizationId: org.id, branchId: branch.id, bookingId: booking!.id, method: "MIDTRANS_SNAP",
+        lines: [{ kind: "SERVICE", serviceId: service.id, name: service.name, unitPrice: service.priceIdr, quantity: 1 }],
       });
       return { bookingId: booking!.id };
     });
@@ -116,7 +114,7 @@ export async function createBooking(slug: string, raw: BookingInput, now = new D
   return created;
 }
 
-async function loadBooking(tx: Tx, bookingId: string) {
+async function loadBooking(tx: Tx, bookingId: string, onlineOnly = true) {
   const [row] = await tx.select({ booking: bookings, transaction: transactions, org: organizations, branch: branches, service: services, person: staff })
     .from(bookings)
     .innerJoin(transactions, eq(transactions.bookingId, bookings.id))
@@ -124,17 +122,23 @@ async function loadBooking(tx: Tx, bookingId: string) {
     .innerJoin(branches, eq(branches.id, bookings.branchId))
     .innerJoin(services, eq(services.id, bookings.serviceId))
     .innerJoin(staff, eq(staff.id, bookings.staffId))
-    .where(and(eq(bookings.id, bookingId), eq(bookings.source, "ONLINE")));
+    .where(and(eq(bookings.id, bookingId), onlineOnly ? eq(bookings.source, "ONLINE") : undefined));
   return row;
 }
 
-/** Makes (once) and returns the Snap token of an unpaid booking. */
-export async function preparePayment(bookingId: string) {
+/**
+ * Makes (once) and returns the Snap token of an unpaid booking. Walk-ins paying by QRIS at the counter use it too,
+ * which is why the cashier's terminal passes `onlineOnly: false`.
+ */
+export async function preparePayment(bookingId: string, { onlineOnly = true } = {}) {
   const config = midtransConfig();
   if (!config) throw new AppError(503, "PAYMENT_DISABLED", "Pembayaran online belum diaktifkan untuk situs ini.");
-  const row = await asServer((tx) => loadBooking(tx, bookingId));
+  const row = await asServer(async (tx) => {
+    const found = await loadBooking(tx, bookingId, onlineOnly);
+    return found && { ...found, lines: await tx.select().from(transactionItems).where(eq(transactionItems.transactionId, found.transaction.id)) };
+  });
   if (!row) throw notFound("Booking");
-  const { booking, transaction, org, service } = row;
+  const { booking, transaction, org, lines } = row;
   const remaining = booking.expiresAt ? Math.floor((booking.expiresAt.getTime() - Date.now()) / 60_000) - 1 : 0;
   if (booking.status !== "PENDING_PAYMENT" || transaction.status !== "PENDING" || remaining < 1) {
     throw new AppError(409, "NOT_PAYABLE", "Booking ini sudah tidak menunggu pembayaran.");
@@ -143,7 +147,7 @@ export async function preparePayment(bookingId: string) {
 
   const token = await createSnapToken(config, {
     orderId: transaction.midtransOrderId!, grossAmount: transaction.grossAmount, expiryMinutes: remaining,
-    item: { id: service.id, name: service.name, price: transaction.grossAmount },
+    items: lines.map((l) => ({ id: l.serviceId ?? l.productId ?? l.id, name: l.name, price: l.unitPrice, quantity: l.quantity })),
     customer: { name: booking.customerName, phone: booking.customerPhone, email: booking.customerEmail },
     finishUrl: appUrl(`/${org.slug}/book/${booking.id}`),
   });

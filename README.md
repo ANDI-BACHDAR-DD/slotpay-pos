@@ -4,13 +4,16 @@ Booking online, kasir, dan pembagian komisi untuk bisnis jasa dengan banyak caba
 
 Inti proyek ini ada di database. PostgreSQL sendiri yang menolak dua booking bertumpuk untuk barber yang sama, memisahkan data tiap bisnis, dan menjaga buku besar komisi agar tidak bisa diubah diam-diam.
 
-**Status:** Fase 1 (skema, keamanan, login, dashboard, demo 1 klik) dan Fase 2 (halaman booking publik, Midtrans Snap, webhook idempoten) selesai. Fase berikutnya: terminal kasir dan pembayaran komisi.
+**Status:** Fase 1 (skema, keamanan, login, dashboard, demo 1 klik), Fase 2 (halaman booking publik, Midtrans Snap, webhook idempoten), dan Fase 3 (terminal kasir, produk tambahan, pembayaran komisi) selesai.
 
 ## Coba demo
 
 **Sebagai pelanggan:** buka `/klasik-cut/book`, pilih cabang, layanan, barber, dan jam, lalu isi nama dan WhatsApp. Slot ditahan 15 menit. Di halaman berikutnya, bayar lewat sandbox Midtrans (QRIS atau Virtual Account) atau tekan **Simulasikan pembayaran lunas**.
 
-**Sebagai pemilik:** buka halaman depan lalu tekan **Coba demo tanpa daftar**. Kamu masuk sebagai pemilik *Klasik Cut & Grooming Barbershop*: 2 cabang (Jakarta Selatan dan Yogyakarta), 4 barber, 6 layanan, jadwal hari ini, tiga minggu transaksi, dan komisi yang belum dibayar. Datanya dibuat ulang mengikuti tanggal hari ini.
+**Sebagai pemilik:** buka halaman depan lalu tekan **Coba demo tanpa daftar**. Dari situ:
+
+- **Kasir** (`/dashboard/pos`): tandai booking hari ini selesai, atau layani pelanggan yang datang langsung. Pilih barber yang kosong, layanan, dan produk tambahan, lalu terima tunai atau buat QRIS.
+- **Komisi** (`/dashboard/payroll`): lihat komisi yang belum dibayar per barber, lalu tandai dibayar. Semua catatannya dikelompokkan dalam satu bukti pembayaran. Kamu masuk sebagai pemilik *Klasik Cut & Grooming Barbershop*: 2 cabang (Jakarta Selatan dan Yogyakarta), 4 barber, 6 layanan, jadwal hari ini, tiga minggu transaksi, dan komisi yang belum dibayar. Datanya dibuat ulang mengikuti tanggal hari ini.
 
 ## Teknologi
 
@@ -77,6 +80,13 @@ Hal yang sering ditanyakan:
 - **Kalau notifikasi datang dua kali bersamaan?** Baris transaksi dikunci `FOR UPDATE`, jadi salinan kedua menunggu, lalu ditolak oleh indeks unik `webhook_events`. Tesnya mengirim 5 salinan serentak dan memastikan hanya ada 1 catatan komisi.
 - **Simulator pembayaran.** Tombol ini membuat notifikasi seperti dari Midtrans, menandatanganinya dengan server key, lalu memprosesnya lewat fungsi webhook yang sama, termasuk pengecekan tanda tangan. Tombol ini hanya hidup untuk bisnis demo dan hanya di sandbox, karena di bisnis sungguhan ia sama saja dengan menandai booking sendiri lunas.
 
+## Kasir dan komisi
+
+- **Walk-in memakai constraint yang sama.** Booking walk-in dimulai menit ini dengan durasi layanannya. Kalau barber sedang melayani atau punya booking online yang beririsan, PostgreSQL menolaknya dengan 23P01 dan kasir diminta memilih barber lain.
+- **Komisi hanya dari jasa.** Satu pembayaran bisa berisi layanan dan produk. Kolom `transactions.service_amount` menyimpan porsi layanan, dan komisi dihitung dari porsi itu. Hasil penjualan produk seluruhnya untuk pemilik.
+- **Struk harus berjumlah benar.** `transaction_items` menyimpan nama dan harga saat transaksi terjadi. Trigger `check_receipt` (deferrable, diperiksa saat commit) menolak struk yang totalnya tidak sama dengan pembayarannya.
+- **Bayar komisi tepat sekali.** Tombol "Tandai dibayar" mengirim waktu halaman dibuka dan jumlah yang dilihat pemilik. Server mengunci catatan `UNPAID` sampai waktu itu dengan `FOR UPDATE`. Kalau jumlahnya berbeda, tidak ada yang dibayar. Klik ganda atau dua pemilik bersamaan hanya menghasilkan satu `payout_batches`.
+
 ## Model data
 
 ```mermaid
@@ -89,6 +99,8 @@ erDiagram
   services ||--o{ bookings : dipesan
   bookings ||--o| transactions : dibayar
   transactions ||--o| ledger_entries : dibagi
+  transactions ||--|{ transaction_items : "baris struk"
+  products ||--o{ transaction_items : dijual
   staff_members ||--o{ payout_batches : menerima
   payout_batches ||--o{ ledger_entries : melunasi
 ```
@@ -160,7 +172,10 @@ src/lib/money.ts      pembagian komisi dalam rupiah bulat
 src/lib/demo/         generator data demo dan reset
 src/lib/booking/      mesin slot, validasi, booking publik
 src/lib/payments.ts   webhook Midtrans dan simulator demo
+src/lib/sales.ts      mencatat pembayaran, baris struk, dan komisi (dipakai booking, webhook, kasir)
+src/lib/pos.ts        terminal kasir: walk-in, selesai, batal
+src/lib/payroll.ts    rekap dan pembayaran komisi
 src/app/[orgSlug]/book/  wizard booking dan halaman pembayaran
-src/app/dashboard/    ringkasan: jadwal per barber, penjualan, komisi belum dibayar
+src/app/dashboard/    ringkasan, kasir (pos), komisi (payroll)
 test/                 tes terhadap PostgreSQL
 ```

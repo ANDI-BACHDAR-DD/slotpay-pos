@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { logout } from "@/app/auth/actions";
+import { DashboardNav } from "@/components/dashboard-nav";
 import { DemoBanner } from "@/components/demo-banner";
 import { Logo } from "@/components/logo";
+import { QueryProvider } from "@/components/query-provider";
 import { requireOrg } from "@/lib/auth";
 
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
@@ -17,8 +19,9 @@ export default async function DashboardLayout({ children }: { children: ReactNod
           </div>
         </div>
       </header>
+      <DashboardNav owner={org.role === "OWNER"} />
       {org.isDemo && <DemoBanner />}
-      <main className="mx-auto max-w-7xl px-4 py-7 sm:px-6 sm:py-9" aria-label={`Dashboard ${org.name}, masuk sebagai ${user.email}`}>{children}</main>
+      <main className="mx-auto max-w-7xl px-4 py-7 sm:px-6 sm:py-9" aria-label={`Dashboard ${org.name}, masuk sebagai ${user.email}`}><QueryProvider>{children}</QueryProvider></main>
     </>
   );
 }

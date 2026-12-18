@@ -29,6 +29,14 @@ const SERVICES = [
   { name: "Potong Rambut Anak", description: "Untuk anak di bawah 12 tahun.", minutes: 30, price: 60_000, commission: 40, weight: 14 },
 ] as const;
 
+/** Sold at the counter with a walk-in service. */
+const PRODUCTS = [
+  { name: "Pomade Water Based 100 g", price: 85_000 },
+  { name: "Hair Tonic 150 ml", price: 65_000 },
+  { name: "Beard Oil 30 ml", price: 95_000 },
+  { name: "Sisir Saku Kayu", price: 35_000 },
+] as const;
+
 const FIRST = ["Andi", "Budi", "Citra", "Dewi", "Eko", "Fikri", "Gilang", "Hendra", "Indra", "Joko", "Kevin", "Lukman", "Made", "Nanda", "Oki", "Putra", "Raka", "Sandi", "Teguh", "Umar", "Wahyu", "Yoga", "Zaki", "Arif", "Bayu", "Galih"];
 const LAST = ["Santoso", "Wijaya", "Hidayat", "Saputra", "Kurniawan", "Setiawan", "Pratama", "Siregar", "Nasution", "Gunawan", "Lubis", "Firmansyah", "Ramadhan", "Hakim"];
 
@@ -58,6 +66,7 @@ export function buildDemo(now: Date, organizationId: string, seed = 20_261_218) 
   const branchOf = (key: string) => branchRows.find((b) => b.key === key)!;
   const staffRows = STAFF.map((s) => ({ id: randomUUID(), organizationId, branchId: branchOf(s.branch).id, name: s.name, roleTitle: s.title, commissionPercent: s.commission, workingDays: [...s.days] as number[], key: s.key }));
   const serviceRows = SERVICES.map((s) => ({ id: randomUUID(), organizationId, name: s.name, description: s.description, durationMinutes: s.minutes, priceIdr: s.price, commissionPercent: s.commission }));
+  const productRows = PRODUCTS.map((p) => ({ id: randomUUID(), organizationId, name: p.name, priceIdr: p.price }));
   const totalWeight = SERVICES.reduce((sum, s) => sum + s.weight, 0);
   const pickService = () => {
     let r = rng.next() * totalWeight;
@@ -124,6 +133,7 @@ export function buildDemo(now: Date, organizationId: string, seed = 20_261_218) 
   const serviceById = new Map<string, (typeof serviceRows)[number]>(serviceRows.map((s) => [s.id, s]));
   const staffById = new Map<string, (typeof staffRows)[number]>(staffRows.map((s) => [s.id, s]));
   const transactions = [];
+  const items: { organizationId: string; transactionId: string; kind: "SERVICE" | "PRODUCT"; serviceId: string | null; productId: string | null; name: string; unitPrice: number; quantity: number }[] = [];
   const webhookEvents = [];
   const ledger = [];
   let counter = 0;
@@ -132,23 +142,28 @@ export function buildDemo(now: Date, organizationId: string, seed = 20_261_218) 
     const service = serviceById.get(b.serviceId)!;
     counter += 1;
     const cash = b.source === "WALK_IN" && rng.next() < 0.55;
+    // About one walk-in in four buys something from the shelf.
+    const product = b.source === "WALK_IN" && rng.next() < 0.25 ? rng.pick(productRows) : null;
+    const gross = service.priceIdr + (product?.priceIdr ?? 0);
     const orderId = cash ? null : `KC-${localDate(b.createdAt).replaceAll("-", "")}-${counter.toString(36).toUpperCase().padStart(4, "0")}`;
     const status = ({ COMPLETED: "SETTLEMENT", CONFIRMED: "SETTLEMENT", PENDING_PAYMENT: "PENDING", EXPIRED: "EXPIRE", CANCELLED: "CANCEL" } as const)[b.status];
     // Online customers pay when they book. Walk-ins pay at the counter when the service is done.
     const paidAt = status !== "SETTLEMENT" ? null : b.source === "WALK_IN" ? new Date(b.endTime.getTime() + 2 * minute) : new Date(b.createdAt.getTime() + rng.int(1, 12) * minute);
     const transaction = {
       id: randomUUID(), organizationId, branchId: b.branchId, bookingId: b.id, midtransOrderId: orderId,
-      paymentMethod: cash ? ("CASH" as const) : ("MIDTRANS_SNAP" as const), grossAmount: service.priceIdr, status, snapToken: null, paidAt,
+      paymentMethod: cash ? ("CASH" as const) : ("MIDTRANS_SNAP" as const), grossAmount: gross, serviceAmount: service.priceIdr, status, snapToken: null, paidAt,
       createdAt: b.source === "WALK_IN" ? new Date(b.endTime.getTime() + minute) : b.createdAt,
     };
     transactions.push(transaction);
+    items.push({ organizationId, transactionId: transaction.id, kind: "SERVICE", serviceId: service.id, productId: null, name: service.name, unitPrice: service.priceIdr, quantity: 1 });
+    if (product) items.push({ organizationId, transactionId: transaction.id, kind: "PRODUCT", serviceId: null, productId: product.id, name: product.name, unitPrice: product.priceIdr, quantity: 1 });
 
     if (paidAt && orderId) {
       const paymentType = rng.next() < 0.7 ? "qris" : "bank_transfer";
       webhookEvents.push({
         externalTransactionId: randomUUID(), transactionStatus: "settlement", orderId,
         payload: {
-          order_id: orderId, transaction_status: "settlement", status_code: "200", gross_amount: `${service.priceIdr}.00`,
+          order_id: orderId, transaction_status: "settlement", status_code: "200", gross_amount: `${gross}.00`,
           payment_type: paymentType, fraud_status: "accept", currency: "IDR",
           transaction_time: paidAt.toISOString(), settlement_time: paidAt.toISOString(),
           ...(paymentType === "bank_transfer" && { va_numbers: [{ bank: "bca", va_number: `12345${String(counter).padStart(6, "0")}` }] }),
@@ -158,7 +173,7 @@ export function buildDemo(now: Date, organizationId: string, seed = 20_261_218) 
     }
     if (paidAt) {
       const person = staffById.get(b.staffId)!;
-      const split = splitRevenue({ grossAmount: service.priceIdr, servicePrice: service.priceIdr, commissionPercent: commissionFor(person.commissionPercent, service.commissionPercent) });
+      const split = splitRevenue({ grossAmount: gross, servicePrice: service.priceIdr, commissionPercent: commissionFor(person.commissionPercent, service.commissionPercent) });
       ledger.push({ id: randomUUID(), organizationId, branchId: b.branchId, transactionId: transaction.id, staffId: b.staffId, ...split, payoutStatus: "UNPAID" as "UNPAID" | "PAID_OUT", payoutBatchId: null as string | null, createdAt: paidAt });
     }
   }
@@ -187,6 +202,7 @@ export function buildDemo(now: Date, organizationId: string, seed = 20_261_218) 
     branches: branchRows.map(({ key, ...b }) => (void key, b)),
     staff: staffRows.map(({ key, ...s }) => (void key, s)),
     services: serviceRows,
-    bookings, transactions, webhookEvents, payoutBatches, ledger,
+    products: productRows,
+    bookings, transactions, items, webhookEvents, payoutBatches, ledger,
   };
 }
