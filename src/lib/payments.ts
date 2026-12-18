@@ -51,10 +51,16 @@ export async function handleNotification(rawBody: string): Promise<WebhookResult
   try {
     parsed = JSON.parse(rawBody);
   } catch {
+    log("warn", "webhook.invalid_json", { length: rawBody.length });
     throw new AppError(400, "INVALID_JSON", "Format data tidak valid.");
   }
   const result = notification.safeParse(parsed);
-  if (!result.success) throw new AppError(400, "INVALID_NOTIFICATION", "Notifikasi tidak lengkap.");
+  if (!result.success) {
+    // Field names only, never values, so a rejected notification can be diagnosed from the logs.
+    const fields = parsed && typeof parsed === "object" ? Object.keys(parsed) : [];
+    log("warn", "webhook.invalid_notification", { fields, problems: result.error.issues.map((i) => i.path.join(".")) });
+    throw new AppError(400, "INVALID_NOTIFICATION", "Notifikasi tidak lengkap.");
+  }
   const n = result.data;
   if (!verifySignature({ orderId: n.order_id, statusCode: n.status_code, grossAmount: n.gross_amount, signature: n.signature_key }, config.signatureKey)) {
     log("warn", "webhook.bad_signature", { orderId: n.order_id });
@@ -66,7 +72,10 @@ export async function handleNotification(rawBody: string): Promise<WebhookResult
     // Locks the payment row first, so copies of one notification queue up here instead of racing.
     const [transaction] = await tx.select().from(transactions).where(eq(transactions.midtransOrderId, n.order_id)).for("update");
     // Midtrans also sends test notifications from its dashboard. Answering 200 stops it from retrying them.
-    if (!transaction) return { result: "ignored", orderId: n.order_id };
+    if (!transaction) {
+      log("info", "webhook.unknown_order", { orderId: n.order_id, status: n.transaction_status });
+      return { result: "ignored", orderId: n.order_id };
+    }
     const [row] = await tx.select({ booking: bookings, service: services, person: staff }).from(bookings)
       .innerJoin(services, eq(services.id, bookings.serviceId))
       .innerJoin(staff, eq(staff.id, bookings.staffId))
