@@ -1,0 +1,46 @@
+@import "tailwindcss";
+@import "@fontsource-variable/plus-jakarta-sans/wght.css";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+  --color-ink: #13231d;
+  --color-muted: #586a62;
+  --color-line: #d3dcd7;
+  --color-mist: #edf1ee;
+  --color-paper: #ffffff;
+  /* The barbershop's dark green, for the header and the hero. */
+  --color-pine: #0d3a2f;
+  --color-pine-soft: #1b5244;
+  --color-brand: #1b7a50;
+  --color-brand-dark: #135e3c;
+  --color-pass: #1b7a50;
+  --color-pass-soft: #daf0e3;
+  --color-wait: #9a5b00;
+  --color-wait-soft: #fdefd2;
+  --color-done: #3f5068;
+  --color-done-soft: #e2e8f0;
+  --color-fail: #b42318;
+  --color-fail-soft: #fde8e6;
+  --color-now: #d92d20;
+}
+
+@layer base {
+  * { border-color: var(--color-line); }
+  html { color-scheme: only light; scroll-behavior: smooth; }
+  body { background: var(--color-mist); color: var(--color-ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { text-wrap: balance; letter-spacing: -0.015em; }
+  p, li, dd { text-wrap: pretty; }
+  time, table, .money { font-variant-numeric: tabular-nums; }
+  button:not(:disabled), [role="button"], summary, select { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--color-ink); outline-offset: 2px; }
+  .on-pine :focus-visible { outline-color: #9fe0bf; }
+}
+
+/* An unpaid booking that holds its slot: striped, because it can still fall away. */
+@utility hold-stripes {
+  background-image: repeating-linear-gradient(-45deg, transparent 0 6px, rgb(154 91 0 / 0.14) 6px 12px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
+}
