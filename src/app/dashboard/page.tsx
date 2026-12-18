@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { BoardLegend, ScheduleBoard } from "@/components/schedule-board";
 import { requireOrg } from "@/lib/auth";
 import { getOverview } from "@/lib/dashboard";
@@ -18,7 +19,10 @@ export default async function DashboardPage() {
 
   return (
     <>
-      <h1 className="text-3xl font-extrabold">Hari ini, {dayFormat.format(data.now)}</h1>
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+        <h1 className="text-3xl font-extrabold">Hari ini, {dayFormat.format(data.now)}</h1>
+        <p>Halaman booking pelanggan: <Link href={`/${org.slug}/book`} className="font-semibold underline underline-offset-4" target="_blank">/{org.slug}/book</Link></p>
+      </div>
       <dl className="mt-6 grid gap-px overflow-hidden rounded-lg border bg-line sm:grid-cols-2 lg:grid-cols-4">
         <Figure label="Booking hari ini" value={String(data.today.length)} note={`${data.today.filter((b) => b.status === "COMPLETED").length} sudah selesai`} />
         <Figure label="Menunggu pembayaran" value={String(data.pendingPayments)} note="Slotnya ditahan sampai lunas atau 15 menit lewat" />
