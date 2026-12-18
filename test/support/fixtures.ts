@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import postgres from "postgres";
 import { asServer } from "@/lib/db/client";
-import { bookings, branches, services, staff } from "@/lib/db/schema";
+import { bookings, branches, organizations, services, staff } from "@/lib/db/schema";
 
 /** Superuser connection, for what Supabase Auth or a person at the console would do. */
 export const admin = postgres(process.env.TEST_DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/slotpay_test", { max: 4, onnotice: () => {} });
@@ -22,7 +22,8 @@ export async function shop(business = "Barbershop Uji") {
   const owner = await signUp(business);
   const [barber] = await asServer((tx) => tx.insert(staff).values({ organizationId: owner.organizationId, branchId: owner.branchId, name: "Barber Uji", roleTitle: "Barber" }).returning());
   const [service] = await asServer((tx) => tx.insert(services).values({ organizationId: owner.organizationId, name: "Potong", durationMinutes: 60, priceIdr: 120_000, commissionPercent: 40 }).returning());
-  return { owner, barber: barber!, service: service! };
+  const [org] = await asServer((tx) => tx.select({ slug: organizations.slug }).from(organizations).where(eq(organizations.id, owner.organizationId)));
+  return { owner, slug: org!.slug, barber: barber!, service: service! };
 }
 
 type Shop = Awaited<ReturnType<typeof shop>>;

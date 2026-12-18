@@ -73,3 +73,39 @@ Server menjalankan query sebagai `slotpay_member` setelah mengisi `app.user_id`.
 
 Biasanya dua: `pending` saat QR dibuat, lalu `settlement` saat dibayar. Keduanya punya `transaction_id` yang sama. Kalau kuncinya hanya `transaction_id`, notifikasi `settlement` akan dianggap duplikat dan booking tidak pernah terkonfirmasi. Dengan `(transaction_id, status)`, ulangan dari status yang sama ditolak tetapi status berikutnya tetap diproses.
 </details>
+
+## 9. Kenapa hold yang kedaluwarsa harus diubah statusnya sebelum insert?
+
+**Petunjuk:** baca lagi `WHERE` di constraint `bookings_no_overlap`. Apakah ia melihat kolom `expires_at`?
+
+<details><summary>Jawaban</summary>
+
+Tidak. Constraint hanya melihat status. Booking `PENDING_PAYMENT` yang sudah lewat 15 menit tetap menahan slot di mata PostgreSQL sampai statusnya diubah. Karena itu `createBooking` memanggil `expireStaleHolds` untuk barber itu di transaksi yang sama, tepat sebelum insert. Predikat constraint tidak boleh memakai `now()` karena hasilnya harus tetap sama setiap kali diperiksa.
+</details>
+
+## 10. Kenapa webhook mengunci baris transaksi dulu?
+
+**Petunjuk:** dua salinan notifikasi settlement tiba bersamaan. Tanpa kunci, apa yang bisa terjadi di antara "cek sudah diproses" dan "catat komisi"?
+
+<details><summary>Jawaban</summary>
+
+`SELECT … FOR UPDATE` membuat salinan kedua menunggu sampai transaksi pertama selesai. Setelah itu insert `webhook_events`-nya bentrok dengan indeks unik dan ia berhenti dengan jawaban `duplicate`. Indeks unik `ledger_entries.transaction_id` menjadi pengaman terakhir. Tes "lima salinan bersamaan" membuktikan hanya ada satu catatan komisi.
+</details>
+
+## 11. Untuk apa savepoint saat mengonfirmasi booking?
+
+**Petunjuk:** pelanggan membayar tepat saat hold-nya habis, dan jam itu sudah diambil orang lain. Apa yang terjadi kalau `UPDATE bookings SET status = 'CONFIRMED'` gagal dengan 23P01 di tengah transaksi?
+
+<details><summary>Jawaban</summary>
+
+Tanpa savepoint, seluruh transaksi batal, termasuk pencatatan bahwa uangnya sudah masuk. Midtrans akan terus mengulang dan selalu gagal. Dengan savepoint (`tx.transaction` di dalam transaksi), hanya langkah konfirmasi yang dibatalkan. Pembayaran dan komisi tetap tercatat, dan kejadian ini ditulis di log sebagai `paid_after_slot_lost` untuk ditindaklanjuti (refund atau jadwal ulang). Kasus ini jarang karena popup Midtrans ditutup 1 menit sebelum hold habis.
+</details>
+
+## 12. Kenapa tombol simulasi tidak boleh ada di bisnis sungguhan?
+
+**Petunjuk:** siapa yang bisa menekan tombol itu, dan apa akibatnya?
+
+<details><summary>Jawaban</summary>
+
+Halaman pembayaran bisa dibuka siapa saja yang punya tautannya. Kalau simulator aktif di semua bisnis, pelanggan bisa menandai booking-nya sendiri lunas tanpa membayar, dan barber mendapat komisi dari uang yang tidak pernah masuk. Karena itu `simulateSettlement` menolak jika bisnisnya bukan demo atau `MIDTRANS_IS_PRODUCTION` bernilai true.
+</details>

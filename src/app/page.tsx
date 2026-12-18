@@ -3,6 +3,7 @@ import { DemoButton } from "@/components/auth-forms";
 import { LandingVisual } from "@/components/landing-visual";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
+import { DEMO_SLUG } from "@/lib/demo/data";
 
 const flow = [
   ["Pelanggan memilih slot", "Lewat halaman booking cabang: layanan, barber, lalu jam yang masih kosong."],
@@ -30,10 +31,11 @@ export default function HomePage() {
         <section className="mx-auto max-w-6xl px-4 pt-10 pb-16 sm:px-6 sm:pt-16 sm:pb-24">
           <h1 className="max-w-3xl text-4xl leading-[1.06] font-extrabold sm:text-6xl">Satu jam, satu pelanggan, satu struk yang langsung terbagi</h1>
           <p className="mt-5 max-w-2xl text-xl text-[#c5e0d4]">SlotPay mengurus booking online, kasir, dan komisi barber untuk bisnis jasa dengan banyak cabang.</p>
-          <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
+          <div className="mt-8 flex flex-wrap items-center gap-3">
             <DemoButton size="lg" className="bg-[#34c27f] text-pine hover:bg-[#5fd49b]" />
-            <p className="max-w-sm text-[#c5e0d4]">Masuk sebagai pemilik Klasik Cut & Grooming: 2 cabang, 4 barber, dan tiga minggu transaksi.</p>
+            <Button asChild size="lg" variant="ghost" className="border border-[#5d8f7e] text-white hover:bg-pine-soft"><Link href={`/${DEMO_SLUG}/book`}>Booking sebagai pelanggan</Link></Button>
           </div>
+          <p className="mt-4 max-w-2xl text-[#c5e0d4]">Demo pemilik membuka Klasik Cut & Grooming: 2 cabang, 4 barber, dan tiga minggu transaksi. Sebagai pelanggan, kamu bisa memesan jam lalu menyelesaikan pembayaran dengan tombol simulasi.</p>
           <div className="mt-14"><LandingVisual /></div>
         </section>
       </div>

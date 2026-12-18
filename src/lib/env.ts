@@ -9,6 +9,12 @@ const schema = z.object({
   DATABASE_URL: z.string().min(1),
   APP_URL: optional,
   DEMO_PASSWORD: optional,
+  // Midtrans. Without the server key, bookings can still be made but cannot be paid online.
+  MIDTRANS_SERVER_KEY: optional,
+  NEXT_PUBLIC_MIDTRANS_CLIENT_KEY: optional,
+  MIDTRANS_IS_PRODUCTION: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+  // Vercel sends it with its cron requests.
+  CRON_SECRET: optional,
 });
 
 export type Env = z.infer<typeof schema>;

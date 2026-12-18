@@ -4,11 +4,13 @@ Booking online, kasir, dan pembagian komisi untuk bisnis jasa dengan banyak caba
 
 Inti proyek ini ada di database. PostgreSQL sendiri yang menolak dua booking bertumpuk untuk barber yang sama, memisahkan data tiap bisnis, dan menjaga buku besar komisi agar tidak bisa diubah diam-diam.
 
-**Status:** Fase 1 selesai (skema, keamanan, login, dashboard ringkasan, demo 1 klik). Fase 2 (halaman booking publik dan Midtrans) sedang dikerjakan.
+**Status:** Fase 1 (skema, keamanan, login, dashboard, demo 1 klik) dan Fase 2 (halaman booking publik, Midtrans Snap, webhook idempoten) selesai. Fase berikutnya: terminal kasir dan pembayaran komisi.
 
 ## Coba demo
 
-Buka halaman depan lalu tekan **Coba demo tanpa daftar**. Kamu masuk sebagai pemilik *Klasik Cut & Grooming Barbershop*: 2 cabang (Jakarta Selatan dan Yogyakarta), 4 barber, 6 layanan, jadwal hari ini, tiga minggu transaksi, dan komisi yang belum dibayar. Datanya dibuat ulang mengikuti tanggal hari ini.
+**Sebagai pelanggan:** buka `/klasik-cut/book`, pilih cabang, layanan, barber, dan jam, lalu isi nama dan WhatsApp. Slot ditahan 15 menit. Di halaman berikutnya, bayar lewat sandbox Midtrans (QRIS atau Virtual Account) atau tekan **Simulasikan pembayaran lunas**.
+
+**Sebagai pemilik:** buka halaman depan lalu tekan **Coba demo tanpa daftar**. Kamu masuk sebagai pemilik *Klasik Cut & Grooming Barbershop*: 2 cabang (Jakarta Selatan dan Yogyakarta), 4 barber, 6 layanan, jadwal hari ini, tiga minggu transaksi, dan komisi yang belum dibayar. Datanya dibuat ulang mengikuti tanggal hari ini.
 
 ## Teknologi
 
@@ -36,6 +38,44 @@ flowchart LR
 ```
 
 Setiap query untuk orang yang sedang login berjalan di dalam transaksi yang memanggil `set_config('app.user_id', …)` lalu `SET LOCAL ROLE slotpay_member`. Kebijakan RLS membaca `app.user_id`, jadi query yang lupa menyaring `organization_id` pun tetap tidak bisa membaca bisnis lain. Role `anon` dan `authenticated` milik Supabase tidak diberi akses apa pun ke skema ini.
+
+## Alur pembayaran
+
+```mermaid
+sequenceDiagram
+  actor P as Pelanggan
+  participant W as Next.js
+  participant DB as PostgreSQL
+  participant M as Midtrans
+  P->>W: POST /api/public/{slug}/bookings
+  W->>DB: BEGIN, expire hold lama barber ini, INSERT booking PENDING_PAYMENT (+15 menit) dan transaksi
+  alt jam bertumpuk
+    DB-->>W: 23P01 bookings_no_overlap
+    W-->>P: 409 SLOT_TAKEN, pilih jam lain
+  else slot kosong
+    DB-->>W: COMMIT
+    W->>M: Snap transactions (order_id, gross_amount, expiry 14 menit)
+    M-->>W: token
+    W-->>P: 201, halaman pembayaran
+    P->>M: bayar QRIS / VA di popup Snap
+    M->>W: POST /api/webhooks/midtrans (signature_key)
+    W->>W: cek SHA512(order_id + status_code + gross_amount + server key)
+    W->>DB: BEGIN, kunci transaksi FOR UPDATE, INSERT webhook_events
+    alt sudah pernah diproses
+      DB-->>W: konflik unik, jawab 200 duplicate
+    else baru
+      W->>DB: transaksi SETTLEMENT, booking CONFIRMED, INSERT ledger_entries, COMMIT
+    end
+    W-->>M: 200
+  end
+```
+
+Hal yang sering ditanyakan:
+
+- **Kapan slot dilepas?** Hold yang lewat 15 menit diubah menjadi `EXPIRED` setiap kali jadwal barber itu dibaca atau dipesan, di dalam transaksi yang sama dengan insert. Cron harian di `/api/cron/expire-holds` hanya merapikan sisanya. Popup Midtrans diberi batas 14 menit, jadi pelanggan tidak bisa membayar slot yang sudah dilepas.
+- **Kalau Midtrans sedang gangguan?** Booking tetap tersimpan dan slot tetap ditahan. Halaman pembayaran meminta token lagi saat tombol Bayar ditekan.
+- **Kalau notifikasi datang dua kali bersamaan?** Baris transaksi dikunci `FOR UPDATE`, jadi salinan kedua menunggu, lalu ditolak oleh indeks unik `webhook_events`. Tesnya mengirim 5 salinan serentak dan memastikan hanya ada 1 catatan komisi.
+- **Simulator pembayaran.** Tombol ini membuat notifikasi seperti dari Midtrans, menandatanganinya dengan server key, lalu memprosesnya lewat fungsi webhook yang sama, termasuk pengecekan tanda tangan. Tombol ini hanya hidup untuk bisnis demo dan hanya di sandbox, karena di bisnis sungguhan ia sama saja dengan menandai booking sendiri lunas.
 
 ## Model data
 
@@ -78,6 +118,21 @@ Dua booking untuk barber yang sama dengan rentang waktu bertumpuk ditolak dengan
 - **Kunci idempoten webhook menyertakan status**, alasannya di atas.
 - **Tanpa trigger di `auth.users` untuk pendaftaran.** Supabase Auth proyek ini dipakai bersama aplikasi lain, jadi profil, bisnis, dan cabang pertama dibuat oleh `slotpay_private.ensure_account()` saat dashboard pertama kali dibuka.
 - **Next.js 16**, versi stabil terbaru yang memenuhi syarat "15+".
+- **Slot diperbarui dengan polling** (TanStack Query, tiap 15 detik), bukan Supabase Realtime. Realtime membutuhkan tabel booking terbuka untuk role browser, padahal skema ini sengaja tidak memberi akses apa pun ke `anon`. Tabrakan tetap mustahil karena constraint, dan jawaban 409 langsung memuat ulang daftar slot.
+
+## Environment variables
+
+| Nama | Wajib | Keterangan |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | ya | Proyek Supabase (kunci publishable) |
+| `DATABASE_URL` | ya | Role `slotpay_app` lewat transaction pooler (port 6543) |
+| `DEMO_PASSWORD` | untuk demo | Kata sandi `demo@slotpay.id` |
+| `MIDTRANS_SERVER_KEY`, `NEXT_PUBLIC_MIDTRANS_CLIENT_KEY` | untuk bayar online | Dari Midtrans Dashboard > Settings > Access Keys (sandbox) |
+| `MIDTRANS_IS_PRODUCTION` | tidak | `false` (bawaan) untuk sandbox |
+| `CRON_SECRET` | tidak | Dikirim Vercel ke cron pembersih hold |
+| `APP_URL` | tidak | Alamat publik. Di Vercel, domain produksi dipakai jika kosong |
+
+Di Midtrans Dashboard, isi **Payment Notification URL** dengan `https://<domain>/api/webhooks/midtrans`.
 
 ## Menjalankan secara lokal
 
@@ -103,6 +158,9 @@ supabase/migrations/  skema, trigger buku besar, role dan RLS, pembuatan akun
 src/lib/db/           koneksi (asServer, asUser) dan skema Drizzle
 src/lib/money.ts      pembagian komisi dalam rupiah bulat
 src/lib/demo/         generator data demo dan reset
+src/lib/booking/      mesin slot, validasi, booking publik
+src/lib/payments.ts   webhook Midtrans dan simulator demo
+src/app/[orgSlug]/book/  wizard booking dan halaman pembayaran
 src/app/dashboard/    ringkasan: jadwal per barber, penjualan, komisi belum dibayar
 test/                 tes terhadap PostgreSQL
 ```
