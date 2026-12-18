@@ -62,7 +62,7 @@ sequenceDiagram
     W-->>P: 201, halaman pembayaran
     P->>M: bayar QRIS / VA di popup Snap
     M->>W: POST /api/webhooks/midtrans (signature_key)
-    W->>W: cek SHA512(order_id + status_code + gross_amount + server key)
+    W->>W: cek SHA512(order_id + status_code + gross_amount + Signature Secret Key)
     W->>DB: BEGIN, kunci transaksi FOR UPDATE, INSERT webhook_events
     alt sudah pernah diproses
       DB-->>W: konflik unik, jawab 200 duplicate
@@ -140,6 +140,7 @@ Dua booking untuk barber yang sama dengan rentang waktu bertumpuk ditolak dengan
 | `DATABASE_URL` | ya | Role `slotpay_app` lewat transaction pooler (port 6543) |
 | `DEMO_PASSWORD` | untuk demo | Kata sandi `demo@slotpay.id` |
 | `MIDTRANS_SERVER_KEY`, `NEXT_PUBLIC_MIDTRANS_CLIENT_KEY` | untuk bayar online | Dari Midtrans Dashboard > Settings > Access Keys (sandbox) |
+| `MIDTRANS_SIGNATURE_KEY` | untuk bayar online | Signature Secret Key, dipakai memeriksa `signature_key` notifikasi. Sejak 28 Oktober 2026 Midtrans memisahkannya dari Server Key. Jika kosong, Server Key yang dipakai |
 | `MIDTRANS_IS_PRODUCTION` | tidak | `false` (bawaan) untuk sandbox |
 | `CRON_SECRET` | tidak | Dikirim Vercel ke cron pembersih hold |
 | `APP_URL` | tidak | Alamat publik. Di Vercel, domain produksi dipakai jika kosong |

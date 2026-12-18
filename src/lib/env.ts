@@ -11,6 +11,9 @@ const schema = z.object({
   DEMO_PASSWORD: optional,
   // Midtrans. Without the server key, bookings can still be made but cannot be paid online.
   MIDTRANS_SERVER_KEY: optional,
+  // Since 28 October 2026 Midtrans signs notifications with a separate Signature Secret Key. Older accounts can leave
+  // it empty: their Signature Secret Key has the same value as the Server Key.
+  MIDTRANS_SIGNATURE_KEY: optional,
   NEXT_PUBLIC_MIDTRANS_CLIENT_KEY: optional,
   MIDTRANS_IS_PRODUCTION: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
   // Vercel sends it with its cron requests.

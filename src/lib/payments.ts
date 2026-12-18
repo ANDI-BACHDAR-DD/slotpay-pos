@@ -56,7 +56,7 @@ export async function handleNotification(rawBody: string): Promise<WebhookResult
   const result = notification.safeParse(parsed);
   if (!result.success) throw new AppError(400, "INVALID_NOTIFICATION", "Notifikasi tidak lengkap.");
   const n = result.data;
-  if (!verifySignature({ orderId: n.order_id, statusCode: n.status_code, grossAmount: n.gross_amount, signature: n.signature_key }, config.serverKey)) {
+  if (!verifySignature({ orderId: n.order_id, statusCode: n.status_code, grossAmount: n.gross_amount, signature: n.signature_key }, config.signatureKey)) {
     log("warn", "webhook.bad_signature", { orderId: n.order_id });
     throw new AppError(401, "INVALID_SIGNATURE", "Tanda tangan notifikasi tidak cocok.");
   }
@@ -126,7 +126,7 @@ export async function simulateSettlement(bookingId: string): Promise<WebhookResu
     transaction_time: now, settlement_time: now, transaction_status: "settlement", transaction_id: randomUUID(),
     status_message: "midtrans payment notification", status_code: "200", payment_type: "qris", issuer: "gopay", acquirer: "gopay",
     order_id: orderId, merchant_id: "SLOTPAY-SIMULATOR", gross_amount: grossAmount, fraud_status: "accept", currency: "IDR",
-    signature_key: signatureFor(orderId, "200", grossAmount, config.serverKey),
+    signature_key: signatureFor(orderId, "200", grossAmount, config.signatureKey),
   };
   return handleNotification(JSON.stringify(payload));
 }
