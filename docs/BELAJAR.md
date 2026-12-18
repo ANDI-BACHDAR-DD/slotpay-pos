@@ -136,3 +136,21 @@ Pengecekan akan gagal, karena baris kedua belum masuk. `DEFERRABLE INITIALLY DEF
 
 Permintaan pertama mengunci catatan `UNPAID` milik barber itu dengan `SELECT … FOR UPDATE`. Permintaan kedua menunggu. Setelah yang pertama commit, PostgreSQL membaca ulang baris yang ditunggu. Statusnya sudah `PAID_OUT`, jadi tidak lagi cocok dengan `WHERE payout_status = 'UNPAID'`. Permintaan kedua tidak mendapat baris apa pun dan dijawab "sudah dibayar semua". Selain itu, jumlah yang dilihat pemilik ikut dikirim. Kalau ada komisi baru masuk di antaranya, pembayaran ditolak supaya pemilik tidak membayar jumlah yang belum ia lihat.
 </details>
+
+## 16. Kalau aplikasi sudah memeriksa peran, kenapa RLS masih perlu?
+
+**Petunjuk:** bayangkan ada bug yang membuat kasir dikira pemilik, misalnya karena salah membaca data membership. Siapa yang masih menghalangi?
+
+<details><summary>Jawaban</summary>
+
+Pemeriksaan di aplikasi bisa salah atau terlewat di satu endpoint. Karena penulisan katalog berjalan sebagai `slotpay_member`, kebijakan `owner_write` di PostgreSQL tetap memeriksa `is_owner(organization_id)` dari tabel membership yang sebenarnya. Tes "kasir ditolak, bahkan jika pemeriksaan peran di aplikasi dilewati" membuktikannya: insert ditolak dengan `42501`, dan update tidak menemukan baris sehingga data tidak berubah. Ini disebut pertahanan berlapis (defense in depth).
+</details>
+
+## 17. Kenapa layanan dan barber dinonaktifkan, bukan dihapus?
+
+**Petunjuk:** apa yang terjadi pada booking bulan lalu kalau layanan yang dipesannya dihapus?
+
+<details><summary>Jawaban</summary>
+
+Booking, struk, dan catatan komisi lama menunjuk ke layanan dan barber lewat foreign key. Menghapusnya akan ditolak database, atau kalau dipaksa, riwayat keuangan kehilangan konteks. Dengan `is_active = false`, data itu hilang dari halaman booking dan kasir, tetapi laporan lama tetap utuh. Nama dan harga di struk juga disalin saat transaksi terjadi, jadi mengubah harga hari ini tidak mengubah struk kemarin.
+</details>
