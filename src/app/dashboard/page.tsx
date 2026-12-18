@@ -4,7 +4,7 @@ import { BoardLegend, ScheduleBoard } from "@/components/schedule-board";
 import { requireOrg } from "@/lib/auth";
 import { getOverview } from "@/lib/dashboard";
 import { formatRupiah } from "@/lib/money";
-import { formatDate } from "@/lib/utils";
+import { branchLabel, formatDate } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Ringkasan" };
 
@@ -33,8 +33,8 @@ export default async function DashboardPage() {
       {branches.map((branch) => (
         <section key={branch.id} aria-labelledby={`branch-${branch.id}`} className="mt-8 rounded-lg bg-paper p-5 sm:p-6">
           <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-            <h2 id={`branch-${branch.id}`} className="text-xl font-bold">Cabang {branch.name}</h2>
-            <p className="text-sm text-muted">Buka {branch.openTime.slice(0, 5).replace(":", ".")}–{branch.closeTime.slice(0, 5).replace(":", ".")} WIB · {branch.address}</p>
+            <h2 id={`branch-${branch.id}`} className="text-xl font-bold">{branchLabel(branch.name)}</h2>
+            <p className="text-sm text-muted">Buka {branch.openTime.slice(0, 5).replace(":", ".")}–{branch.closeTime.slice(0, 5).replace(":", ".")} WIB{branch.address ? ` · ${branch.address}` : ""}</p>
           </div>
           <ScheduleBoard branch={branch} staff={data.staff.filter((s) => s.branchId === branch.id)} bookings={data.today.filter((b) => b.branchId === branch.id)} date={data.date} now={data.now} />
         </section>

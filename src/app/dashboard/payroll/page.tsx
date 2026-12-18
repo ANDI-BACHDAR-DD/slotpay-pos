@@ -4,7 +4,7 @@ import { PayoutButton } from "@/components/payout-button";
 import { requireOrg } from "@/lib/auth";
 import { formatRupiah } from "@/lib/money";
 import { getPayroll } from "@/lib/payroll";
-import { formatDate, formatDateTime } from "@/lib/utils";
+import { branchLabel, formatDate, formatDateTime } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Komisi" };
 
@@ -31,7 +31,7 @@ export default async function PayrollPage() {
             <li key={s.id} className="grid items-center gap-x-6 gap-y-2 py-4 sm:grid-cols-[1fr_auto_auto]">
               <div>
                 <p className="text-lg font-semibold">{s.name}</p>
-                <p className="text-sm text-muted">{s.roleTitle} · Cabang {s.branchName}</p>
+                <p className="text-sm text-muted">{s.roleTitle} · {branchLabel(s.branchName)}</p>
               </div>
               <p className="text-sm text-muted sm:text-right">{s.count ? <>{s.count} transaksi sejak {formatDate(s.since!)}<br />dari penjualan <span className="money">{formatRupiah(s.gross)}</span></> : "Tidak ada komisi terbuka"}</p>
               <div className="flex items-center gap-4 sm:justify-end">

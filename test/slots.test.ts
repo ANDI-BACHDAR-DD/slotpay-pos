@@ -46,3 +46,12 @@ describe("mesin slot", () => {
     expect(normalizePhone("+62 812 3456 7890")).toBe("+6281234567890");
   });
 });
+
+describe("branchLabel", () => {
+  it("menambah kata Cabang hanya jika belum ada", async () => {
+    const { branchLabel } = await import("@/lib/utils");
+    expect(branchLabel("Yogyakarta")).toBe("Cabang Yogyakarta");
+    expect(branchLabel("Cabang Utama")).toBe("Cabang Utama");
+    expect(branchLabel("cabang timur")).toBe("cabang timur");
+  });
+});

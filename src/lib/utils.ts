@@ -8,3 +8,8 @@ const dateTimeFormat = new Intl.DateTimeFormat("id-ID", { day: "numeric", month:
 export const formatDate = (d: Date | string) => dateFormat.format(new Date(d));
 export const formatDateTime = (d: Date | string) => `${dateTimeFormat.format(new Date(d))} WIB`;
 
+
+/** "Jakarta Selatan" menjadi "Cabang Jakarta Selatan", tetapi "Cabang Utama" tidak menjadi "Cabang Cabang Utama". */
+export function branchLabel(name: string): string {
+  return /^cabang\s/i.test(name) ? name : `Cabang ${name}`;
+}
