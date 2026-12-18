@@ -56,7 +56,7 @@ export default async function DashboardPage() {
             </tbody>
           </table>
         ) : <p className="mt-2 text-muted">Semua komisi sudah dibayar.</p>}
-        <p className="mt-4 text-sm text-muted">Setiap pembayaran lunas langsung dicatat di buku besar: bagian barber dihitung dari harga layanan, sisanya bagian pemilik. Tombol pembayaran komisi hadir di tahap berikutnya.</p>
+        <p className="mt-4 text-sm text-muted">Setiap pembayaran lunas langsung dicatat di buku besar: bagian barber dihitung dari harga layanan, sisanya bagian pemilik. Pemilik membayarnya dari halaman Komisi.</p>
       </section>
     </>
   );

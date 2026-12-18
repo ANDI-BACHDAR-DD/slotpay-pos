@@ -106,10 +106,34 @@ export const transactions = slotpay.table("transactions", {
   midtransOrderId: text("midtrans_order_id").unique(),
   paymentMethod: paymentMethod("payment_method").notNull(),
   grossAmount: rupiah("gross_amount").notNull(),
+  // The part of grossAmount that pays for the service. Commission is a share of this; products stay with the owner.
+  serviceAmount: rupiah("service_amount").notNull(),
   status: transactionStatus("status").notNull().default("PENDING"),
   snapToken: text("snap_token"),
   paidAt: timestamp("paid_at", { withTimezone: true }),
   createdAt: createdAt(),
+});
+
+export const products = slotpay.table("products", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull(),
+  name: text("name").notNull(),
+  priceIdr: rupiah("price_idr").notNull(),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: createdAt(),
+});
+
+export const transactionItems = slotpay.table("transaction_items", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull(),
+  transactionId: uuid("transaction_id").notNull(),
+  kind: text("kind", { enum: ["SERVICE", "PRODUCT"] }).notNull(),
+  serviceId: uuid("service_id"),
+  productId: uuid("product_id"),
+  name: text("name").notNull(),
+  unitPrice: rupiah("unit_price").notNull(),
+  quantity: integer("quantity").notNull(),
+  lineTotal: rupiah("line_total").generatedAlwaysAs(sql`unit_price * quantity`),
 });
 
 export const webhookEvents = slotpay.table("webhook_events", {

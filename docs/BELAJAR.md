@@ -109,3 +109,30 @@ Tanpa savepoint, seluruh transaksi batal, termasuk pencatatan bahwa uangnya suda
 
 Halaman pembayaran bisa dibuka siapa saja yang punya tautannya. Kalau simulator aktif di semua bisnis, pelanggan bisa menandai booking-nya sendiri lunas tanpa membayar, dan barber mendapat komisi dari uang yang tidak pernah masuk. Karena itu `simulateSettlement` menolak jika bisnisnya bukan demo atau `MIDTRANS_IS_PRODUCTION` bernilai true.
 </details>
+
+## 13. Kenapa komisi tidak dihitung dari total struk?
+
+**Petunjuk:** pelanggan potong rambut Rp 120.000 dan membeli pomade Rp 85.000. Apakah barber ikut berjasa menjual pomade?
+
+<details><summary>Jawaban</summary>
+
+Komisi adalah upah atas jasa. Produk adalah barang dagangan pemilik. Karena itu setiap pembayaran menyimpan `service_amount` di samping `gross_amount`, dan `splitRevenue` menghitung komisi dari `service_amount`. Contoh di atas: komisi 40% × 120.000 = 48.000, pemilik 157.000. Tesnya ada di `test/pos.test.ts`.
+</details>
+
+## 14. Apa itu constraint trigger yang deferrable?
+
+**Petunjuk:** pembayaran disimpan dulu, baru baris-baris struknya. Kalau pengecekan "jumlah baris = total" dijalankan setelah baris pertama, apa hasilnya?
+
+<details><summary>Jawaban</summary>
+
+Pengecekan akan gagal, karena baris kedua belum masuk. `DEFERRABLE INITIALLY DEFERRED` menunda pemeriksaan sampai `COMMIT`, saat semua baris sudah ada. Kalau jumlahnya tidak cocok, seluruh transaksi dibatalkan dengan kode `23514`.
+</details>
+
+## 15. Bagaimana pembayaran komisi dicegah terjadi dua kali?
+
+**Petunjuk:** pemilik menekan tombol dua kali dengan cepat. Lihat `markPaidOut` di `src/lib/payroll.ts`: apa yang dikunci, dan apa yang terjadi pada permintaan kedua setelah kuncinya lepas?
+
+<details><summary>Jawaban</summary>
+
+Permintaan pertama mengunci catatan `UNPAID` milik barber itu dengan `SELECT … FOR UPDATE`. Permintaan kedua menunggu. Setelah yang pertama commit, PostgreSQL membaca ulang baris yang ditunggu. Statusnya sudah `PAID_OUT`, jadi tidak lagi cocok dengan `WHERE payout_status = 'UNPAID'`. Permintaan kedua tidak mendapat baris apa pun dan dijawab "sudah dibayar semua". Selain itu, jumlah yang dilihat pemilik ikut dikirim. Kalau ada komisi baru masuk di antaranya, pembayaran ditolak supaya pemilik tidak membayar jumlah yang belum ia lihat.
+</details>

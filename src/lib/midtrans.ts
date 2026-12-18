@@ -32,7 +32,8 @@ export type SnapRequest = {
   orderId: string;
   grossAmount: number;
   expiryMinutes: number;
-  item: { id: string; name: string; price: number };
+  /** Midtrans refuses a request whose lines do not add up to grossAmount, so these are the receipt lines as stored. */
+  items: { id: string; name: string; price: number; quantity: number }[];
   customer: { name: string; phone: string | null; email: string | null };
   finishUrl: string;
 };
@@ -41,7 +42,7 @@ export type SnapRequest = {
 export async function createSnapToken(config: MidtransConfig, request: SnapRequest): Promise<string> {
   const body = {
     transaction_details: { order_id: request.orderId, gross_amount: request.grossAmount },
-    item_details: [{ id: request.item.id, name: request.item.name.slice(0, 50), price: request.item.price, quantity: 1 }],
+    item_details: request.items.map((i) => ({ id: i.id, name: i.name.slice(0, 50), price: i.price, quantity: i.quantity })),
     customer_details: {
       first_name: request.customer.name.slice(0, 50),
       ...(request.customer.phone && { phone: request.customer.phone }),

@@ -11,7 +11,7 @@ const fail = (promise: Promise<unknown>) => promise.then(() => undefined, (error
 async function paid(s: Awaited<ReturnType<typeof shop>>, start: string, staffId = s.barber.id) {
   const booking = await book(s, start);
   return asServer(async (tx) => {
-    const [t] = await tx.insert(transactions).values({ organizationId: s.owner.organizationId, branchId: s.owner.branchId, bookingId: booking.id, paymentMethod: "CASH", grossAmount: 120_000, status: "SETTLEMENT", paidAt: new Date() }).returning();
+    const [t] = await tx.insert(transactions).values({ organizationId: s.owner.organizationId, branchId: s.owner.branchId, bookingId: booking.id, paymentMethod: "CASH", grossAmount: 120_000, serviceAmount: 120_000, status: "SETTLEMENT", paidAt: new Date() }).returning();
     const [entry] = await tx.insert(ledger).values({ organizationId: s.owner.organizationId, branchId: s.owner.branchId, transactionId: t!.id, staffId, ...splitRevenue({ grossAmount: 120_000, servicePrice: 120_000, commissionPercent: 40 }) }).returning();
     return entry!;
   });
@@ -127,7 +127,7 @@ describe("log webhook", () => {
     const booking = await book(s, "10:00");
     const orderId = "KC-20270301-UJI1";
     await asServer(async (tx) => {
-      await tx.insert(transactions).values({ organizationId: s.owner.organizationId, branchId: s.owner.branchId, bookingId: booking.id, midtransOrderId: orderId, paymentMethod: "MIDTRANS_SNAP", grossAmount: 120_000, status: "PENDING" });
+      await tx.insert(transactions).values({ organizationId: s.owner.organizationId, branchId: s.owner.branchId, bookingId: booking.id, midtransOrderId: orderId, paymentMethod: "MIDTRANS_SNAP", grossAmount: 120_000, serviceAmount: 120_000, status: "PENDING" });
       await tx.insert(webhookEvents).values({ externalTransactionId: "trx-uji-1", transactionStatus: "settlement", orderId, payload: {} });
     });
     const deleted = await asServer((tx) => tx.delete(webhookEvents).where(eq(webhookEvents.orderId, orderId)).returning());

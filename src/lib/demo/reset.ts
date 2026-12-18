@@ -1,6 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { asServer, type Tx } from "@/lib/db/client";
-import { bookings, branches, ledger, members, organizations, payoutBatches, services, staff, transactions, webhookEvents } from "@/lib/db/schema";
+import { bookings, branches, ledger, members, organizations, payoutBatches, products, services, staff, transactionItems, transactions, webhookEvents } from "@/lib/db/schema";
 import { buildDemo, DEMO_NAME, DEMO_SLUG } from "./data";
 
 /** Inserts in slices, so a large history never hits PostgreSQL's limit on parameters per statement. */
@@ -30,19 +30,23 @@ export async function resetDemo({ ownerId, olderThanHours }: { ownerId: string; 
     await tx.delete(payoutBatches).where(eq(payoutBatches.organizationId, id));
     await tx.delete(webhookEvents).where(inArray(webhookEvents.orderId,
       tx.select({ orderId: sql<string>`${transactions.midtransOrderId}` }).from(transactions).where(and(eq(transactions.organizationId, id), sql`${transactions.midtransOrderId} is not null`))));
+    // Receipt lines go with their payment (on delete cascade).
     await tx.delete(transactions).where(eq(transactions.organizationId, id));
     await tx.delete(bookings).where(eq(bookings.organizationId, id));
     await tx.delete(members).where(and(eq(members.organizationId, id), eq(members.role, "CASHIER")));
     await tx.delete(staff).where(eq(staff.organizationId, id));
     await tx.delete(services).where(eq(services.organizationId, id));
+    await tx.delete(products).where(eq(products.organizationId, id));
     await tx.delete(branches).where(eq(branches.organizationId, id));
 
     const data = buildDemo(new Date(), id);
     await insertAll(tx, branches, data.branches);
     await insertAll(tx, staff, data.staff);
     await insertAll(tx, services, data.services);
+    await insertAll(tx, products, data.products);
     await insertAll(tx, bookings, data.bookings);
     await insertAll(tx, transactions, data.transactions);
+    await insertAll(tx, transactionItems, data.items);
     await insertAll(tx, webhookEvents, data.webhookEvents);
     await insertAll(tx, payoutBatches, data.payoutBatches);
     await insertAll(tx, ledger, data.ledger);

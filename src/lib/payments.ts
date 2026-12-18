@@ -1,13 +1,13 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { asServer, pgCode } from "./db/client";
-import { bookings, ledger, organizations, services, staff, transactions, webhookEvents } from "./db/schema";
+import { bookings, organizations, services, staff, transactions, webhookEvents } from "./db/schema";
 import { AppError, notFound } from "./errors";
 import { log } from "./log";
-import { commissionFor, splitRevenue } from "./money";
 import { midtransConfig, signatureFor, verifySignature } from "./midtrans";
+import { recordCommission } from "./sales";
 
 const notification = z.object({
   order_id: z.string().min(1).max(50),
@@ -93,9 +93,7 @@ export async function handleNotification(rawBody: string): Promise<WebhookResult
           log("error", "webhook.paid_after_slot_lost", { orderId: n.order_id, bookingId: booking.id });
         }
       }
-      const split = splitRevenue({ grossAmount: transaction.grossAmount, servicePrice: transaction.grossAmount, commissionPercent: commissionFor(person.commissionPercent, service.commissionPercent) });
-      await tx.insert(ledger).values({ organizationId: transaction.organizationId, branchId: transaction.branchId, transactionId: transaction.id, staffId: booking.staffId, ...split })
-        .onConflictDoNothing({ target: ledger.transactionId });
+      await recordCommission(tx, transaction, person, service.commissionPercent);
     } else if ((outcome === "EXPIRE" || outcome === "CANCEL") && transaction.status === "PENDING") {
       await tx.update(transactions).set({ status: outcome }).where(eq(transactions.id, transaction.id));
       if (booking.status === "PENDING_PAYMENT") {
@@ -116,7 +114,7 @@ export async function simulateSettlement(bookingId: string): Promise<WebhookResu
   const [row] = await asServer((tx) => tx.select({ transaction: transactions, booking: bookings, isDemo: organizations.isDemo }).from(bookings)
     .innerJoin(transactions, eq(transactions.bookingId, bookings.id))
     .innerJoin(organizations, eq(organizations.id, bookings.organizationId))
-    .where(and(eq(bookings.id, bookingId), eq(bookings.source, "ONLINE"))));
+    .where(eq(bookings.id, bookingId)));
   if (!row) throw notFound("Booking");
   if (!config || config.production || !row.isDemo) throw new AppError(403, "SIMULATOR_OFF", "Simulasi pembayaran hanya tersedia di bisnis demo.");
   if (row.transaction.status !== "PENDING" || row.booking.status !== "PENDING_PAYMENT") throw new AppError(409, "NOT_PAYABLE", "Booking ini sudah tidak menunggu pembayaran.");
